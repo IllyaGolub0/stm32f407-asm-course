@@ -616,3 +616,137 @@ Address feedback on `lab04` and merge only after `@ant112342` approves the curre
 work, following the student workflow. A push or merge alone does not count as
 lab acceptance. Do not commit `build/` or generated `.o`, `.elf`, `.bin`, or
 `.map` files.
+
+---
+
+## Student report
+
+### Name: Illia Holub
+
+### GitHub Username: IllyaGolub0
+
+### Variant 4 — Transform negative and non-negative values
+
+| Index | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Initial `values` (dec) | 13 | -10 | 0 | 14 | -18 | -9 | 12 | -19 | 16 |
+| Initial `values` (hex) | `0x0D` | `0xF6` | `0x00` | `0x0E` | `0xEE` | `0xF7` | `0x0C` | `0xED` | `0x10` |
+
+---
+
+## 1. Guided examples observations
+
+**Example 1 (`find_unsigned_max`):** Expected and observed: `R0 = 0`, `R1 = 0xF0000000` (`4026531840` unsigned), `R2 = 0x20000014` (`array + 20`), `R3 = 99` (`0x63`). `CMP r1, r3` followed by unsigned `BHS` keeps the larger unsigned word while `R2` advances by 4 bytes per `.word` element.
+
+**Example 2 (`shift_multiply`):** Expected and observed: `R0 = 17` (`0x11`), `R1 = 34` (`0x22`), `R2 = 68` (`0x44`). **Effect of a shift:** each `LSL #1` shifts all bits left by one position and inserts `0` at bit 0, multiplying by 2 (`17 << 1 = 34`, then `34 << 1 = 68`, equivalent to `17 × 4`).
+
+**Example 3 (`sum_signed_bytes`):** Expected and observed: `R0 = 0x20000009` (`SIGN_DATA + 9`), `R1 = 0`, `R2 = 16` (`0x10`), `R3 = 8` (`0x08`). **Negative load:** when loading the second byte `-10` (`0xF6`), `LDRSB` copies sign bit 7 (`1`) into bits 31–8 to produce `0xFFFFFFF6` (`-10` in 32-bit two's complement), whereas `LDRB` would zero-extend it to `0x000000F6` (`+246`).
+
+**Example 4 (`arithmetic_expression`):** Expected and observed: `R0 = 210` (`0xD2`), `R1 = 7`, `R2 = 99` (`0x63`). Stepping through `R0` produces `25 -> 177 -> 870 -> 843 -> 210`; `LSL #3` computes `8B`, `MLA` adds `7C`, and `ASR #2` divides the positive numerator by 4 (discarding remainder 3).
+
+**Example 5 (`find_signed_min`):** Expected and observed: `R0 = 0x20000009` (`SIGN_DATA + 9`), `R1 = 0`, `R2 = 16` (`0x10`), `R3 = -19` (`0xFFFFFFED`). **Taken and untaken signed branches:** starting from `R3 = 13`, on element 1 (`R2 = -10`), `CMP r2, r3` yields `-10 - 13 = -23` (`N = 1, V = 0`, so `N != V`), so `BGE next_element` is **not taken** and `R3` becomes `-10`. On element 2 (`R2 = 9`), `CMP r2, r3` yields `9 - (-10) = 19` (`N = 0, V = 0`, so `N == V`), so `BGE next_element` **is taken** and `R3` remains `-10`.
+
+**Example 6 (`division_repeated_subtraction`):** Expected and observed: `R0 = 0` (remainder), `R1 = 10` (divisor), `R2 = 6` (quotient). `BLO stop` exits only when `R0 < R1` unsigned (`0 < 10`); when `R0 == 10`, the branch is not taken and one final subtraction runs.
+
+---
+
+## 2. Pseudocode and manual trace
+
+### Pseudocode
+
+```text
+ptr           = &values
+count         = 9
+result        = 0
+changed_count = 0
+
+while count > 0:
+    value = sign_extend_byte(*ptr)
+    if value < 0:
+        value = -value
+        changed_count = changed_count + 1
+    else:
+        value = value * 2
+    *ptr = low_byte(value)
+    ptr = ptr + 1
+    count = count - 1
+
+result = changed_count * 4
+```
+
+### Manual trace
+
+| Iter | Offset | Address | Loaded byte | `LDRSB` `R2` (dec / 32-bit hex) | `CMP R2, #0` -> `BGE` | Operation | Transformed `R2` (dec / 32-bit hex) | Stored byte | `R4` (`changed_count`) | `R0` after `+1` | `R1` after `SUBS` |
+|---:|---:|---|---|---|---|---|---|---|---:|---|---:|
+| 1 | 0 | `0x20000000` | `0x0D` | `13` (`0x0000000D`) | Taken (`13 >= 0`) | `LSL #1` | `26` (`0x0000001A`) | `0x1A` | 0 | `0x20000001` | 8 |
+| 2 | 1 | `0x20000001` | `0xF6` | `-10` (`0xFFFFFFF6`) | Not taken (`-10 < 0`) | `RSB #0`, `R4++` | `10` (`0x0000000A`) | `0x0A` | 1 | `0x20000002` | 7 |
+| 3 | 2 | `0x20000002` | `0x00` | `0` (`0x00000000`) | Taken (`0 >= 0`) | `LSL #1` | `0` (`0x00000000`) | `0x00` | 1 | `0x20000003` | 6 |
+| 4 | 3 | `0x20000003` | `0x0E` | `14` (`0x0000000E`) | Taken (`14 >= 0`) | `LSL #1` | `28` (`0x0000001C`) | `0x1C` | 1 | `0x20000004` | 5 |
+| 5 | 4 | `0x20000004` | `0xEE` | `-18` (`0xFFFFFFEE`) | Not taken (`-18 < 0`) | `RSB #0`, `R4++` | `18` (`0x00000012`) | `0x12` | 2 | `0x20000005` | 4 |
+| 6 | 5 | `0x20000005` | `0xF7` | `-9` (`0xFFFFFFF7`) | Not taken (`-9 < 0`) | `RSB #0`, `R4++` | `9` (`0x00000009`) | `0x09` | 3 | `0x20000006` | 3 |
+| 7 | 6 | `0x20000006` | `0x0C` | `12` (`0x0000000C`) | Taken (`12 >= 0`) | `LSL #1` | `24` (`0x00000018`) | `0x18` | 3 | `0x20000007` | 2 |
+| 8 | 7 | `0x20000007` | `0xED` | `-19` (`0xFFFFFFED`) | Not taken (`-19 < 0`) | `RSB #0`, `R4++` | `19` (`0x00000013`) | `0x13` | 4 | `0x20000008` | 1 |
+| 9 | 8 | `0x20000008` | `0x10` | `16` (`0x00000010`) | Taken (`16 >= 0`) | `LSL #1` | `32` (`0x00000020`) | `0x20` | 4 | `0x20000009` | 0 |
+
+### Predictions
+
+* **Intermediate count before final expression:** `changed_count` (`R4`) = `4` (`0x00000004`) — the four originally negative values are `-10`, `-18`, `-9`, and `-19`. (Variant 4 does not compute a running sum.)
+* **Final expression:** `result = changed_count * 4 = 4 << 2 = 16` decimal = `0x00000010` hex (`R3`).
+* **Final array (decimal):** `[26, 10, 0, 28, 18, 9, 24, 19, 32]`
+* **Final array (hex, increasing address order `0x20000000`–`0x20000008`):** `1A 0A 00 1C 12 09 18 13 20`
+
+---
+
+## 3. ARM Assembly source code
+
+The source code is located in the `main.s` file.
+
+---
+
+## 4. Debugging
+
+### Register values at `stop`
+
+| Register | Meaning | Expected value | Debugger value |
+|---|---|---|---|
+| `R0` | One byte past the array (`values + 9`) | `0x20000009` | `0x20000009` |
+| `R1` | Remaining count | `0` (`0x00000000`) | `0x00000000` |
+| `R2` | Last transformed value (`16 * 2`) | `32` (`0x00000020`) | `0x00000020` |
+| `R3` | Variant result (`changed_count * 4`) | `16` (`0x00000010`) | `0x00000010` |
+| `R4` | Variant event count (`changed_count`) | `4` (`0x00000004`) | `0x00000004` |
+
+### Array contents at `stop` (`&values = 0x20000000`)
+
+| Format | Initial `values` | Expected final `values` | Observed final `values` |
+|---|---|---|---|
+| Signed decimal (`x/9db &values`) | `13, -10, 0, 14, -18, -9, 12, -19, 16` | `26, 10, 0, 28, 18, 9, 24, 19, 32` | `26, 10, 0, 28, 18, 9, 24, 19, 32` |
+| Hexadecimal (`x/9bx &values`) | `0D F6 00 0E EE F7 0C ED 10` | `1A 0A 00 1C 12 09 18 13 20` | `1A 0A 00 1C 12 09 18 13 20` |
+
+### Screenshots
+
+![Register values at stop](screenshots/debug_registers.png)
+
+![Memory contents at stop](screenshots/debug_memory.png)
+
+---
+
+## 5. Theoretical Questions
+
+1. **What does loading byte `0xF6` produce with `LDRSB` and with `LDRB`?**
+   `LDRSB` sign-extends bit 7 (`1`) across bits 31–8, producing `0xFFFFFFF6` (`-10` in 32-bit two's complement). `LDRB` zero-extends the byte, producing `0x000000F6` (`+246`).
+2. **Why does the signed branch match `CMP`'s operand order, and what could go wrong with an unsigned branch?**
+   `CMP r2, #0` computes `R2 - 0` and sets the condition flags. `BGE non_negative` branches when `N == V`, meaning signed `R2 >= 0` (first operand >= second operand), so non-negative values (including `0`) jump to `non_negative` while negative values (`R2 < 0`, `N != V`) fall through to `RSB` and increment `R4`. Using an unsigned branch such as `BHS` instead would treat `0xFFFFFFF6` (`-10`) as the large unsigned value `4294967286 >= 0` (`C = 1`, no borrow), so the branch would always be taken, negative values would never be negated, and `changed_count` would remain `0`.
+3. **Which instruction sets the flags for each decision branch and for `BNE`?**
+   `CMP r2, #0` sets the APSR flags (`N, Z, C, V`) used by `BGE non_negative`. `SUBS r1, r1, #1` decrements the loop counter and updates the flags (`Z = 1` when `R1` reaches `0`), which control `BNE loop`.
+4. **Why is the pointer increment 1? Which offsets are read, and how many times does the loop execute? Explain the special initialization for Variant 7.**
+   Each element in `values` is a `.byte` (1 byte in byte-addressed memory), so `add r0, r0, #1` advances to the next element. The loop runs **9** times, reading and writing offsets **0 through 8** (`0x20000000`–`0x20000008`), and stops with `R0 = values + 9` (`0x20000009`) without ever dereferencing that address. Variant 7 compares each element with the previous element, so it must preload `values[0]` into `previous` and advance the pointer before the loop, leaving **8** iterations (offsets 1 through 8) to avoid comparing out of bounds.
+5. **Explain Variant 4's transformation, count, and final expression (including zero, equality, and shift):**
+   For every signed byte loaded with `LDRSB`, strictly negative elements (`R2 < 0`: `-10, -18, -9, -19`) are negated in place with `RSB r2, r2, #0` and increment `changed_count` (`R4`) by `1`. Non-negative elements — including **zero** (`0 == 0` satisfies `R2 >= 0`, so `BGE` is taken) — are doubled using `LSL r2, r2, #1` (`0` remains `0`, and `13, 14, 12, 16` become `26, 28, 24, 32`) without incrementing `changed_count`. Every transformed byte is stored back in place with `STRB r2, [r0]`. After the loop ends with `R4 = 4`, the final expression `result = changed_count * 4` is calculated with `LSL r3, r4, #2` (left shift by 2 multiplies by `2^2 = 4`), producing `R3 = 16` (`0x00000010`).
+
+---
+
+## 6. Short Conclusion
+
+All final register values and modified memory bytes matched the manual trace for Variant 4: the four negative values (`-10, -18, -9, -19`) were negated and counted (`R4 = 4`), the five non-negative values (including `0`) were doubled in place, and the array at `0x20000000` became `[26, 10, 0, 28, 18, 9, 24, 19, 32]` (`1A 0A 00 1C 12 09 18 13 20`). The final left shift `LSL #2` produced `R3 = 16` (`0x00000010`) with `R0 = 0x20000009` and `R1 = 0`, confirming that the ARM Assembly program works correctly.
+
+---
