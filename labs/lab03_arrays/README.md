@@ -476,3 +476,123 @@ if needed to make both readable. Identify any optional work separately.
 Open a PR from `lab03` to `master` in your own fork and send the instructor its
 URL. Merge only after instructor approval, following the student workflow.
 Do not commit generated build files.
+
+---
+
+## Student report
+
+### Name: Illia Holub
+
+### GitHub Username: IllyaGolub0
+
+### Variant 4 — Pairwise sums
+
+| A | B | C | D | E |
+|---:|---:|---:|---:|---:|
+| 10 | 20 | 30 | 40 | 50 |
+
+---
+
+## 1. Guided examples observations
+
+**Example 1 (`array_word_read`):** `R0` holds the base address of `numbers` (`0x20000000`). `ldr r1, [r0, #8]` reads `numbers[2]` from `0x20000008` and loads `30` (`0x1E`) into `R1`. The byte offset is 8 because each `.word` element occupies 4 bytes (`2 × 4 = 8`).
+
+**Example 2 (`array_word_write`):** `R0` holds `0x20000000` and `R1` holds `42` (`0x2A`). Executing `str r1, [r0, #12]` writes `42` (`2A 00 00 00` in little-endian) to `numbers[3]` at `0x2000000C` (offset `3 × 4 = 12`), updating the array in RAM to `[10, 20, 30, 42, 50]`.
+
+**Example 3 (`array_byte_read`):** `R0` holds the base address of `bytes` (`0x20000000`). `ldrb r1, [r0, #2]` loads `bytes[2]` from `0x20000002`, setting `R1 = 30` (`0x1E`). Although both Example 1 and Example 3 access index 2, the offset is 8 for `.word` and 2 for `.byte` because byte elements occupy 1 byte while word elements occupy 4 bytes.
+
+**Example 4 (`array_pointer_iteration`):** Starting with `R0 = 0x20000000`:
+  * `ldr r1, [r0], #4` loads `R1 = 10` (`0x0A`) from `0x20000000`, then advances `R0` to `0x20000004` (`base + 4`).
+  * `ldr r2, [r0], #4` loads `R2 = 20` (`0x14`) from `0x20000004`, then advances `R0` to `0x20000008` (`base + 8`).
+  * `ldr r3, [r0], #4` loads `R3 = 30` (`0x1E`) from `0x20000008`, then advances `R0` to `0x2000000C` (`base + 12`).
+
+---
+
+## 2. Algorithm description and predictions
+
+### Initial arrays
+
+* `numbers` (`.word`, 5 elements, 20 bytes): `[10, 20, 30, 40, 50]`
+* `result` (`.space 12`, 3 words, 12 bytes): `[0, 0, 0]`
+
+### Algorithm
+
+First, the program loads the base addresses of `numbers` into `R0` and `result` into `R1`. It loads `numbers[0]` (offset 0) into `R2` and `numbers[1]` (offset 4) into temporary register `R5`, adds them (`R2 = 10 + 20 = 30`), and stores the sum into `result[0]` at `[R1]`. Next, it loads `numbers[2]` (offset 8) into `R3` and `numbers[3]` (offset 12) into `R5`, computes `R3 = 30 + 40 = 70`, and stores the sum into `result[1]` at `[R1, #4]`. Finally, it loads `numbers[4]` (offset 16) into `R4` and stores it unchanged into `result[2]` at `[R1, #8]`. Because all outputs are written to the separate `result` array and each source element is only read, all five original values in `numbers` remain preserved in RAM throughout execution.
+
+### Predictions
+
+**`result[0]` = `numbers[0] + numbers[1]`:** `10 + 20 = 30` decimal = `0x0000001E` hex -> Little-endian bytes: `1E 00 00 00`
+
+**`result[1]` = `numbers[2] + numbers[3]`:** `30 + 40 = 70` decimal = `0x00000046` hex -> Little-endian bytes: `46 00 00 00`
+
+**`result[2]` = `numbers[4]`:** `50` decimal = `0x00000032` hex -> Little-endian bytes: `32 00 00 00`
+
+**`numbers` (unchanged):** `[10, 20, 30, 40, 50]` = `[0x0000000A, 0x00000014, 0x0000001E, 0x00000028, 0x00000032]` (for example, `numbers[0] = 10` is stored in little-endian as `0A 00 00 00`).
+
+---
+
+## 3. ARM Assembly source code
+
+The source code is located in the `main.s` file.
+
+---
+
+## 4. Debugging
+
+### Address table
+
+| Array / element | Index | Size (bytes) | Offset (bytes) | Actual address | Read / written / unchanged |
+|---|---:|---:|---:|---|---|
+| `numbers[0]` | 0 | 4 | 0 | `0x20000000` | Read (unchanged) |
+| `numbers[1]` | 1 | 4 | 4 | `0x20000004` | Read (unchanged) |
+| `numbers[2]` | 2 | 4 | 8 | `0x20000008` | Read (unchanged) |
+| `numbers[3]` | 3 | 4 | 12 | `0x2000000C` | Read (unchanged) |
+| `numbers[4]` | 4 | 4 | 16 | `0x20000010` | Read (unchanged) |
+| `result[0]` | 0 | 4 | 0 | `0x20000014` | Written |
+| `result[1]` | 1 | 4 | 4 | `0x20000018` | Written |
+| `result[2]` | 2 | 4 | 8 | `0x2000001C` | Written |
+
+### Array contents
+
+| Array | Initial contents | Expected final contents | Observed final contents |
+|---|---|---|---|
+| `numbers` | `[10, 20, 30, 40, 50]` | `[10, 20, 30, 40, 50]` | `[10, 20, 30, 40, 50]` |
+| `result` | `[0, 0, 0]` | `[30, 70, 50]` | `[30, 70, 50]` |
+
+Example word in little-endian byte order: `result[1] = 70` (`0x00000046`) is stored at `0x20000018`–`0x2000001B` as `46 00 00 00` (least significant byte at the lowest address).
+
+### Register values at `stop`
+
+| Register | Role | Expected value | Debugger value |
+|---|---|---|---|
+| `R0` | Base address of `numbers` | `0x20000000` | `0x20000000` |
+| `R1` | Base address of `result` | `0x20000014` | `0x20000014` |
+| `R2` | First pairwise sum `result[0]` (`10 + 20`) | `30` (`0x0000001E`) | `0x0000001E` |
+| `R3` | Second pairwise sum `result[1]` (`30 + 40`) | `70` (`0x00000046`) | `0x00000046` |
+| `R4` | Copied last element `result[2]` (`numbers[4]`) | `50` (`0x00000032`) | `0x00000032` |
+| `R5` | Temporary operand (last loaded `numbers[3]`) | `40` (`0x00000028`) | `0x00000028` |
+
+### Screenshots
+
+![Register values at stop](screenshots/debug_registers.png)
+
+![Memory contents at stop](screenshots/debug_memory.png)
+
+---
+
+## 5. Theoretical Questions
+
+1. **Why the selected load/store sizes (`LDR`/`STR`) are correct:**
+   Both `numbers` and `result` are declared as 32-bit word arrays (`.word` and `.space 12` with `.balign 4`), so each element occupies 4 bytes. Using `LDR` and `STR` transfers full 32-bit words cleanly, whereas byte or halfword instructions (`LDRB`/`STRB`, `LDRH`/`STRH`) would only access part of each element.
+2. **Why `.byte` elements advance by 1 byte, `.hword` by 2 bytes, and `.word` by 4 bytes:**
+   ARM SRAM is byte-addressed, so every consecutive address refers to a single 8-bit byte. Because `.byte`, `.hword`, and `.word` occupy 1, 2, and 4 bytes respectively, element `i` is located at `base_address + i × element_size`, causing offsets to increase by 1, 2, or 4 bytes per index.
+3. **Byte offset of element 3 of a halfword array:**
+   Using zero-based indexing, a halfword occupies 2 bytes, so element 3 is at offset `3 × 2 = 6` bytes (`base + 6`).
+
+---
+
+## 6. Short Conclusion
+
+The debugger results matched all predictions for Variant 4: `numbers` remained `[10, 20, 30, 40, 50]` at `0x20000000`, and `result` at `0x20000014` became `[30, 70, 50]` (`0x1E`, `0x46`, `0x32`). All five `LDR` and three `STR` instructions accessed the exact calculated word offsets and stored each 32-bit value in little-endian byte order. Therefore, the ARM Assembly program works correctly.
+
+---
