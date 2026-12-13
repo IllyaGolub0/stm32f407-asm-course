@@ -4,19 +4,15 @@
 .global main
 
 .data
-.balign 4
-@ TODO: Replace these example values with your variant values.
-numbers:
-    .word 10, 20, 30, 40, 50
-bytes:
-    .byte 10, 20, 30, 40, 50
+@ TODO: Declare the input and destination arrays required by your variant.
+@ TODO: Use .balign 4 before each word array.
 
 .text
 .type main, %function
 .thumb_func
 main:
-    @ TODO: Load elements 0, 2, 4 of each array into R1-R6.
-    @ TODO: Replace element 3 of each array.
+    @ TODO: Implement your variant using explicit loads and stores.
+    @ TODO: Preserve original values until their last use; do not use loops.
     nop
 
 stop:
